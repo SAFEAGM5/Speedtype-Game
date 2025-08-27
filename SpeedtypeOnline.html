@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>30‑Second Free Type Speed Test</title>
+  <style>
+    :root {
+      --bg-dark: #2b2b2b;
+      --panel:   #3a3a3a;
+      --light:   #d9d9d9;
+      --white:   #ffffff;
+      --text:    #f1f1f1;
+      --muted:   #bdbdbd;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg-dark);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, "Helvetica Neue", Arial;
+      display: grid;
+      place-items: center;
+      height: 100vh;
+    }
+
+    .wrap {
+      width: min(900px, 92vw);
+      padding: 28px;
+      background: var(--panel);
+      border: 1px solid #4a4a4a;
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+    }
+
+    h1 { margin: 0 0 8px 0; font-weight: 700; font-size: 26px; }
+    .sub { color: var(--muted); margin: 0 0 18px 0; }
+
+    .toolbar { display: flex; gap: 12px; align-items: center; margin: 8px 0 14px 0; }
+    .timer { font-variant-numeric: tabular-nums; font-size: 28px; font-weight: 800; }
+    .status { color: var(--muted); font-size: 14px; }
+
+    textarea {
+      width: 100%;
+      min-height: 230px;
+      resize: vertical;
+      background: var(--white);
+      color: #111;
+      font-size: 18px;
+      line-height: 1.5;
+      border: 2px solid #cfcfcf;
+      border-radius: 12px;
+      padding: 14px 16px;
+      box-sizing: border-box;
+    }
+    textarea:disabled { opacity: .8; background: #f7f7f7; color: #333; }
+
+    .results { display: none; margin-top: 16px; padding: 16px; border-radius: 12px; background: #2f2f2f; border: 1px solid #4a4a4a; }
+    .metric { display: flex; justify-content: space-between; padding: 6px 0; }
+    .metric .k { color: var(--muted); }
+    .metric .v { font-weight: 800; }
+
+    .footer-note { margin-top: 10px; color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <main class="wrap" role="main">
+    <h1>30‑Second Free Type</h1>
+    <p class="sub">Start typing anything — the timer begins with your first keystroke.</p>
+
+    <div class="toolbar">
+      <span class="timer" id="timer">30</span>
+      <span class="status" id="status">ready</span>
+    </div>
+
+    <label for="typingBox" class="status" style="display:block; margin-bottom:6px;">Your typing area</label>
+    <textarea id="typingBox" placeholder="Start typing..." disabled></textarea>
+
+    <section id="results" class="results">
+      <div class="metric"><span class="k">Words per second</span><span class="v" id="wps">0.00</span></div>
+      <div class="metric"><span class="k">Words per minute</span><span class="v" id="wpm">0</span></div>
+      <div class="metric"><span class="k">Spelling errors</span><span class="v" id="errors">0</span></div>
+      <div class="metric"><span class="k">Score</span><span class="v" id="score">0 / 10</span></div>
+    </section>
+  </main>
+
+  <script>
+    (function(){
+      const DURATION_MS = 30_000;
+      const timerEl = document.getElementById('timer');
+      const statusEl = document.getElementById('status');
+      const box = document.getElementById('typingBox');
+      const results = document.getElementById('results');
+      const wpsEl = document.getElementById('wps');
+      const wpmEl = document.getElementById('wpm');
+      const errorsEl = document.getElementById('errors');
+      const scoreEl = document.getElementById('score');
+
+      let ticking = null;
+      let deadline = null;
+      let startedAt = null;
+      let started = false;
+
+      const dictionary = new Set(["the","and","you","that","have","for","with","not","this","but","his","from","they","say","her","she","will","one","all","would","there","their","what","about","which","when","make","can","like","time","just","him","know","take","people","into","year","your","good","some","could","them","see","other","than","then","now","look","only","come","its","over","think","also","back","after","use","two","how","our","work","first","well","way","even","new","want","because","any","these","give","day","most","us"]);
+
+      function fmtSecs(ms){ return Math.max(0, Math.ceil(ms/1000)); }
+      function countWords(text){
+        const t = text.trim();
+        if (!t) return [];
+        return t.split(/\s+/g).filter(Boolean);
+      }
+
+      function resetUI(){
+        clearInterval(ticking); ticking=null; deadline=null; startedAt=null; started=false;
+        timerEl.textContent='30';
+        statusEl.textContent='ready';
+        box.value=''; box.disabled=false;
+        results.style.display='none';
+      }
+
+      function start(){
+        if(started) return;
+        started=true;
+        statusEl.textContent='go!';
+        startedAt=Date.now();
+        deadline=startedAt+DURATION_MS;
+
+        const tick=()=>{
+          const now=Date.now();
+          const remaining=deadline-now;
+          if(remaining<=0){finish();return;}
+          timerEl.textContent=String(fmtSecs(remaining));
+        };
+        tick();
+        ticking=setInterval(tick,200);
+      }
+
+      function finish(){
+        if(ticking){clearInterval(ticking); ticking=null;}
+        timerEl.textContent='0';
+        statusEl.textContent="time's up";
+        box.disabled=true;
+
+        const words=countWords(box.value);
+        const totalWords=words.length;
+        const wps= totalWords/(DURATION_MS/1000);
+        const wpm= totalWords*2;
+
+        let errors=0;
+        for(const w of words){
+          if(!dictionary.has(w.toLowerCase())) errors++;
+        }
+
+        let score=1;
+        if(wps>=6) score=10;
+        else if(wps>=4) score=7;
+        else if(wps>=3) score=5;
+        else if(wps>=2) score=3;
+        else score=1;
+
+        wpsEl.textContent=wps.toFixed(2);
+        wpmEl.textContent=wpm;
+        errorsEl.textContent=errors;
+        scoreEl.textContent=score+" / 10";
+        results.style.display='block';
+      }
+
+      box.addEventListener('keydown', e=>{ if(!started) start(); });
+      resetUI();
+    })();
+  </script>
+</body>
+</html>
